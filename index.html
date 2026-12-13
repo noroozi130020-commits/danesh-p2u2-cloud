@@ -146,6 +146,7 @@ table.t .en{display:block;text-align:right;color:var(--mute);line-height:1.35}ta
 /* games */
 .cert{background:#fffdf5;border:6px double #b45309;border-radius:18px;padding:18px 16px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.15)}
 .cert h2{margin:6px 0;color:#92400e}
+.cert .cno{font-size:.78em;color:#78350f;margin-top:6px}.cert .cno span{font-family:Consolas,monospace;font-weight:700;letter-spacing:1px;unicode-bidi:isolate}
 .cert .nm{font-size:1.5em;font-weight:700;color:#0b3a8c;margin:6px 0}
 .cert .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:10px 0;font-size:.75em}
 .cert .grid div{background:#fef3c7;border-radius:8px;padding:4px 2px}
@@ -771,7 +772,7 @@ STEP.exam = s => {
   shuffle(set); let right = 0;
   quizRunner(set, '📝 آزمون نهایی', ok => { if(ok){ right++; SFX.ok(); addBytes(1); } else SFX.bad(); }, () => {
     const score = Math.round(right / set.length * 20 * 4) / 4;
-    S.exam = {score, right, n:set.length}; S.best = Math.max(S.best || 0, score); save();
+    S.exam = {score, right, n:set.length, date:faDate()}; S.best = Math.max(S.best || 0, score); save();
     const msg = score >= 18 ? 'فوق‌العاده‌ای! 🏆' : score >= 15 ? 'خیلی خوبه! 👏' : score >= 12 ? 'بد نیست، ولی ' + GAME.book + ' رو ی دور بخون 📒' : 'ی دور دیگه ' + GAME.book + ' رو بخون و دوباره امتحان بده 💪';
     API.view(h('div', {class:'end'}, h('div', {style:'width:120px;margin:auto', html:ART.p(score >= 15 ? 'happy' : 'wow')}),
       h('h2', {class:'sh'}, 'نمرۀ آزمون نهایی'), h('div', {style:'font-size:2.6em;font-weight:700;color:#0b3a8c'}, FA(score) + ' از ۲۰'),
@@ -857,16 +858,16 @@ function showSettings(){
 }
 function faDate(){ try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {year:'numeric', month:'long', day:'numeric'}).format(new Date()); } catch(e){ return new Date().toLocaleDateString(); } }
 function certText(){
-  const d = faDate();
+  const d = (S.exam && S.exam.date) || faDate(), no = certNo();
   return ['🎓 کارنامۀ بازی «' + GAME.title + '»', 'نام: ' + S.name,
     'ایستگاه‌ها: ' + FA(STATIONS.filter(s => (S.st[s.id] || {}).done).length) + ' از ' + FA(STATIONS.length) + ' · ستاره‌ها: ' + FA(totalStars()) + ' از ' + FA(3 * STATIONS.length),
     'نمرۀ آزمون نهایی: ' + (S.exam ? FA(S.exam.score) + ' از ۲۰' + (S.best > S.exam.score ? ' (بهترین: ' + FA(S.best) + ')' : '') : '—'),
     'زمان بازی: ' + FA(Math.max(1, Math.round(S.playMs / 60000))) + ' دقیقه · ' + d,
-    GAME.course + ' · ' + GAME.topic].join('\n');
+    GAME.course + ' · ' + GAME.topic].concat(no ? ['شمارۀ گواهی: ' + no] : []).join('\n');
 }
 function showCert(){
   foot(); clearTimers(); topBar('🎓 گواهی‌نامه', showMap); const v = $('#view'); v.innerHTML = '';
-  const d = faDate();
+  const d = (S.exam && S.exam.date) || faDate(), no = certNo();
   const c = h('div', {class:'cert fade'},
     h('div', {style:'font-size:2.4em'}, '🏅'), h('h2', null, GAME.cert),
     h('div', null, 'بدین‌وسیله گواهی می‌شود'), h('div', {class:'nm'}, S.name),
@@ -875,6 +876,7 @@ function showCert(){
     h('div', {style:'font-weight:700;font-size:1.15em'}, 'نمرۀ آزمون نهایی: ' + (S.exam ? FA(S.exam.score) + ' از ۲۰' : '—')),
     h('div', {class:'prompt', style:'margin:4px 0'}, 'ستاره‌ها: ' + FA(totalStars()) + ' از ' + FA(3 * STATIONS.length) + ' · زمان بازی: ' + FA(Math.max(1, Math.round(S.playMs / 60000))) + ' دقیقه'),
     h('div', {class:'prompt', style:'margin:0'}, d),
+    no ? h('div', {class:'cno'}, 'شمارۀ گواهی: ', h('span', {dir:'ltr'}, no)) : '',
     h('div', {style:'font-size:.8em;margin-top:8px;color:#92400e'}, GAME.course + ' · ' + GAME.topic, h('br'), 'تهیه و تنظیم : امیرحسین نوروزی'));
   const copy = () => { const t = certText();
     const fb = () => { const ta = h('textarea', {style:'position:fixed;opacity:0'}); ta.value = t; document.body.append(ta); ta.select(); try { document.execCommand('copy'); toast('کپی شد! حالا تو شاد یا ایتا بفرستش 📨'); } catch(e){ toast('کپی نشد؛ از صفحه اسکرین‌شات بگیر', '#dc2626'); } ta.remove(); };
@@ -891,6 +893,46 @@ function boot(){
   document.body.classList.toggle('big', !!S.big);
   showTitle();
 }
+/* certno:begin — the certificate number (certkit.py in shimi12-g3-galvani writes this block; do not edit by hand) */
+function certSha(ascii){
+  ascii = unescape(encodeURIComponent(ascii));
+  function rr(v, a){ return (v >>> a) | (v << (32 - a)); }
+  var P = Math.pow, MW = P(2, 32), i, j, out = '', words = [], bitLen = ascii.length * 8, hash = [], k = [], pc = 0, comp = {};
+  for(var cand = 2; pc < 64; cand++){ if(!comp[cand]){ for(i = 0; i < 313; i += cand) comp[i] = cand; hash[pc] = (P(cand, .5) * MW) | 0; k[pc++] = (P(cand, 1 / 3) * MW) | 0; } }
+  ascii += '\x80'; while(ascii.length % 64 - 56) ascii += '\x00';
+  for(i = 0; i < ascii.length; i++){ j = ascii.charCodeAt(i); words[i >> 2] |= j << ((3 - i) % 4) * 8; }
+  words[words.length] = (bitLen / MW) | 0; words[words.length] = bitLen;
+  for(j = 0; j < words.length;){
+    var w = words.slice(j, j += 16), old = hash; hash = hash.slice(0, 8);
+    for(i = 0; i < 64; i++){
+      var w15 = w[i - 15], w2 = w[i - 2], a = hash[0], e = hash[4];
+      var t1 = hash[7] + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & hash[5]) ^ ((~e) & hash[6])) + k[i]
+        + (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+      var t2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash = [(t1 + t2) | 0].concat(hash); hash[4] = (hash[4] + t1) | 0;
+    }
+    for(i = 0; i < 8; i++) hash[i] = (hash[i] + old[i]) | 0;
+  }
+  for(i = 0; i < 8; i++) for(j = 3; j + 1; j--){ var b = (hash[i] >> (j * 8)) & 255; out += (b < 16 ? '0' : '') + b.toString(16); }
+  return out;
+}
+var CERT_AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function certDig(s){ return String(s).replace(/[\u06f0-\u06f9]/g, function(d){ return '\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9'.indexOf(d); }).replace(/[\u0660-\u0669]/g, function(d){ return '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d); }); }
+function certNorm(s){ return certDig(s).replace(/\u064a|\u0649|\u0626/g, '\u06cc').replace(/\u0643/g, '\u06a9').replace(/[\u0622\u0623\u0625]/g, '\u0627').replace(/\u0629/g, '\u0647').replace(/\u0624/g, '\u0648').replace(/[\u064b-\u065f\u0670\u0640\u200c\u200d\u200e\u200f\s]/g, '').toLowerCase(); }
+function certNum(x){ var m = certDig(x).replace(/[\/\u066b]/g, '.').match(/\d+(?:\.\d+)?/); return m ? String(parseFloat(m[0])) : ''; }
+function certMac(key, nn, name, score, stars){
+  var n = parseInt(certSha(certK() + '|' + key + '|' + nn + '|' + certNorm(name) + '|' + certNum(score) + '|' + certNum(stars)).slice(0, 8), 16), o = '';
+  for(var i = 0; i < 5; i++) o += CERT_AB[(n >>> (27 - 5 * i)) & 31];
+  return o;
+}
+function certK(){ return [108,32,62,47,11,109,17,61,104,21,111,42,111,3,28,110,45,104,27,48,17,51,48,24].map(function(c){ return String.fromCharCode(c ^ 90); }).join(''); }
+function certNo(){
+  if(!S.exam) return '';
+  if(!S.exam.nn){ var r = ''; for(var i = 0; i < 3; i++) r += CERT_AB[Math.floor(Math.random() * 32)]; S.exam.nn = r; save(); }
+  var c = S.exam.nn + certMac(GAME.key, S.exam.nn, S.name, S.exam.score, totalStars());
+  return c.slice(0, 4) + '-' + c.slice(4);
+}
+/* certno:end */
 
 'use strict';
 /* ================= hands-on labs of the cloud unit: the student moves something and sees what it does =================
